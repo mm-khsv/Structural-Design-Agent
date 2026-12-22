@@ -238,6 +238,9 @@ def update_project(
     if "name" in changes and changes["name"] is None:
         raise InvalidProjectDataError("Project name cannot be null.")
 
+    if "project_status" in changes and changes["project_status"] is None:
+        raise InvalidProjectDataError("Project status cannot be null.")
+
     if "project_type_id" in changes:
         if changes["project_type_id"] is None:
             raise InvalidProjectDataError("Project type cannot be null.")

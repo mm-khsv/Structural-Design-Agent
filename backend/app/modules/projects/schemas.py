@@ -1,4 +1,5 @@
 ﻿from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import (
@@ -114,6 +115,7 @@ class ProjectUpdate(BaseModel):
     description: str | None = None
     start_date: date | None = None
     expected_end_date: date | None = None
+    project_status: Literal["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] | None = None
 
     @field_validator("name")
     @classmethod

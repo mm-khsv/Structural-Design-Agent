@@ -12,3 +12,15 @@ dist/
 build/
 
 docs/
+# Temporary test outputs
+frontend/test-results/
+frontend/playwright-report/
+frontend/types-response.json
+
+# Unused frontend template assets
+frontend/src/assets/
+
+# Local backup files
+*.bak
+*.backup-*
+*.backup-status
