@@ -7,7 +7,17 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.modules.projects import service
 from app.modules.projects.schemas import (
+    ProjectContactCreate,
+    ProjectContactRead,
+    ProjectContactUpdate,
     ProjectCreate,
+    ProjectIdentifierCreate,
+    ProjectIdentifierRead,
+    ProjectPartyCreate,
+    ProjectPartyRead,
+    ProjectPartyRoleCreate,
+    ProjectPartyRoleRead,
+    ProjectPartyUpdate,
     ProjectRead,
     ProjectTypeCreate,
     ProjectTypeRead,
@@ -190,3 +200,250 @@ def update_project(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(exc),
         ) from exc
+
+
+# PDM02_EXTENSIONS
+# -------------------------
+# PDM-02: Project Parties
+# -------------------------
+
+def _raise_project_error(exc):
+    if isinstance(exc, service.ProjectNotFoundError):
+        code, message = 404, "Project not found."
+    elif isinstance(exc, service.ProjectPartyNotFoundError):
+        code, message = 404, "Project party not found."
+    elif isinstance(exc, service.ProjectPartyRoleNotFoundError):
+        code, message = 404, "Project party role not found."
+    elif isinstance(exc, service.ProjectContactNotFoundError):
+        code, message = 404, "Project contact not found."
+    elif isinstance(exc, service.ProjectIdentifierNotFoundError):
+        code, message = 404, "Project identifier not found."
+    elif isinstance(exc, service.ArchivedProjectError):
+        code, message = 409, "Archived projects cannot be modified."
+    elif isinstance(exc, service.ProjectDataConflictError):
+        code, message = 409, str(exc)
+    else:
+        raise exc
+    raise HTTPException(status_code=code, detail=message) from exc
+
+
+@router.post(
+    "/projects/{project_id}/parties",
+    response_model=ProjectPartyRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project_party(
+    project_id: UUID, data: ProjectPartyCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.create_project_party(db, project_id, data)
+    except (
+        service.ProjectNotFoundError, service.ArchivedProjectError,
+        service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.get(
+    "/projects/{project_id}/parties",
+    response_model=list[ProjectPartyRead],
+)
+def list_project_parties(
+    project_id: UUID, db: Session = Depends(get_db),
+):
+    try:
+        return service.list_project_parties(db, project_id)
+    except (service.ProjectNotFoundError, service.ArchivedProjectError) as exc:
+        _raise_project_error(exc)
+
+
+@router.patch(
+    "/projects/{project_id}/parties/{party_id}",
+    response_model=ProjectPartyRead,
+)
+def update_project_party(
+    project_id: UUID, party_id: UUID, data: ProjectPartyUpdate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.update_project_party(db, project_id, party_id, data)
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ArchivedProjectError, service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.post(
+    "/projects/{project_id}/parties/{party_id}/roles",
+    response_model=ProjectPartyRoleRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project_party_role(
+    project_id: UUID, party_id: UUID, data: ProjectPartyRoleCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.create_project_party_role(
+            db, project_id, party_id, data
+        )
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ArchivedProjectError, service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.get(
+    "/projects/{project_id}/parties/{party_id}/roles",
+    response_model=list[ProjectPartyRoleRead],
+)
+def list_project_party_roles(
+    project_id: UUID, party_id: UUID, db: Session = Depends(get_db),
+):
+    try:
+        return service.list_project_party_roles(db, project_id, party_id)
+    except service.ProjectPartyNotFoundError as exc:
+        _raise_project_error(exc)
+
+
+@router.delete(
+    "/projects/{project_id}/parties/{party_id}/roles/{role_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_project_party_role(
+    project_id: UUID, party_id: UUID, role_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        service.delete_project_party_role(db, project_id, party_id, role_id)
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ProjectPartyRoleNotFoundError, service.ArchivedProjectError,
+        service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+# Contacts
+
+@router.post(
+    "/projects/{project_id}/parties/{party_id}/contacts",
+    response_model=ProjectContactRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project_contact(
+    project_id: UUID, party_id: UUID, data: ProjectContactCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.create_project_contact(db, project_id, party_id, data)
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ArchivedProjectError, service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.get(
+    "/projects/{project_id}/parties/{party_id}/contacts",
+    response_model=list[ProjectContactRead],
+)
+def list_project_contacts(
+    project_id: UUID, party_id: UUID, db: Session = Depends(get_db),
+):
+    try:
+        return service.list_project_contacts(db, project_id, party_id)
+    except service.ProjectPartyNotFoundError as exc:
+        _raise_project_error(exc)
+
+
+@router.patch(
+    "/projects/{project_id}/parties/{party_id}/contacts/{contact_id}",
+    response_model=ProjectContactRead,
+)
+def update_project_contact(
+    project_id: UUID, party_id: UUID, contact_id: UUID,
+    data: ProjectContactUpdate, db: Session = Depends(get_db),
+):
+    try:
+        return service.update_project_contact(
+            db, project_id, party_id, contact_id, data
+        )
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ProjectContactNotFoundError, service.ArchivedProjectError,
+        service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.delete(
+    "/projects/{project_id}/parties/{party_id}/contacts/{contact_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_project_contact(
+    project_id: UUID, party_id: UUID, contact_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        service.delete_project_contact(db, project_id, party_id, contact_id)
+    except (
+        service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
+        service.ProjectContactNotFoundError, service.ArchivedProjectError,
+        service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+# External identifiers
+
+@router.post(
+    "/projects/{project_id}/identifiers",
+    response_model=ProjectIdentifierRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_project_identifier(
+    project_id: UUID, data: ProjectIdentifierCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.create_project_identifier(db, project_id, data)
+    except (
+        service.ProjectNotFoundError, service.ArchivedProjectError,
+        service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.get(
+    "/projects/{project_id}/identifiers",
+    response_model=list[ProjectIdentifierRead],
+)
+def list_project_identifiers(
+    project_id: UUID, db: Session = Depends(get_db),
+):
+    try:
+        return service.list_project_identifiers(db, project_id)
+    except (
+        service.ProjectNotFoundError, service.ArchivedProjectError,
+    ) as exc:
+        _raise_project_error(exc)
+
+
+@router.delete(
+    "/projects/{project_id}/identifiers/{identifier_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_project_identifier(
+    project_id: UUID, identifier_id: UUID,
+    db: Session = Depends(get_db),
+):
+    try:
+        service.delete_project_identifier(db, project_id, identifier_id)
+    except (
+        service.ProjectNotFoundError, service.ProjectIdentifierNotFoundError,
+        service.ArchivedProjectError, service.ProjectDataConflictError,
+    ) as exc:
+        _raise_project_error(exc)

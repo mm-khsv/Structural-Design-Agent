@@ -6,9 +6,22 @@ from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.projects.models import Project, ProjectType
+from app.modules.projects.models import (
+    Project,
+    ProjectContact,
+    ProjectIdentifier,
+    ProjectParty,
+    ProjectPartyRole,
+    ProjectType,
+)
 from app.modules.projects.schemas import (
+    ProjectContactCreate,
+    ProjectContactUpdate,
     ProjectCreate,
+    ProjectIdentifierCreate,
+    ProjectPartyCreate,
+    ProjectPartyRoleCreate,
+    ProjectPartyUpdate,
     ProjectTypeCreate,
     ProjectTypeUpdate,
     ProjectUpdate,
@@ -263,3 +276,263 @@ def update_project(
         raise InvalidProjectDataError("Project update failed.") from exc
 
     return project
+
+# PDM02_EXTENSIONS
+# -------------------------
+# PDM-02: Parties, Roles, Contacts and Identifiers
+# -------------------------
+
+class ProjectPartyNotFoundError(Exception):
+    pass
+
+
+class ProjectPartyRoleNotFoundError(Exception):
+    pass
+
+
+class ProjectContactNotFoundError(Exception):
+    pass
+
+
+class ProjectIdentifierNotFoundError(Exception):
+    pass
+
+
+class ProjectDataConflictError(Exception):
+    pass
+
+
+def _ensure_project_editable(db: Session, project_id: UUID) -> Project:
+    project = get_project(db, project_id)
+    if project.record_status == "ARCHIVED":
+        raise ArchivedProjectError
+    return project
+
+
+def _commit_or_conflict(db: Session, message: str = "Data conflict.") -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ProjectDataConflictError(message) from exc
+
+
+# Parties
+
+def create_project_party(
+    db: Session, project_id: UUID, data: ProjectPartyCreate
+) -> ProjectParty:
+    _ensure_project_editable(db, project_id)
+    party = ProjectParty(project_id=project_id, **data.model_dump())
+    db.add(party)
+    _commit_or_conflict(db, "Could not create project party.")
+    db.refresh(party)
+    return party
+
+
+def list_project_parties(db: Session, project_id: UUID) -> list[ProjectParty]:
+    get_project(db, project_id)
+    return list(db.scalars(
+        select(ProjectParty)
+        .where(ProjectParty.project_id == project_id)
+        .order_by(ProjectParty.name)
+    ).all())
+
+
+def get_project_party(
+    db: Session, project_id: UUID, party_id: UUID
+) -> ProjectParty:
+    party = db.get(ProjectParty, party_id)
+    if party is None or party.project_id != project_id:
+        raise ProjectPartyNotFoundError
+    return party
+
+
+def update_project_party(
+    db: Session, project_id: UUID, party_id: UUID, data: ProjectPartyUpdate
+) -> ProjectParty:
+    _ensure_project_editable(db, project_id)
+    party = get_project_party(db, project_id, party_id)
+    for field, value in data.model_dump(exclude_unset=True).items():
+        if value is not None:
+            setattr(party, field, value)
+    _commit_or_conflict(db, "Could not update project party.")
+    db.refresh(party)
+    return party
+
+
+# Roles
+
+def list_project_party_roles(
+    db: Session, project_id: UUID, party_id: UUID
+) -> list[ProjectPartyRole]:
+    get_project_party(db, project_id, party_id)
+    return list(db.scalars(
+        select(ProjectPartyRole)
+        .where(
+            ProjectPartyRole.project_id == project_id,
+            ProjectPartyRole.project_party_id == party_id,
+        )
+        .order_by(ProjectPartyRole.role_code)
+    ).all())
+
+
+def create_project_party_role(
+    db: Session, project_id: UUID, party_id: UUID, data: ProjectPartyRoleCreate
+) -> ProjectPartyRole:
+    _ensure_project_editable(db, project_id)
+    get_project_party(db, project_id, party_id)
+
+    values = data.model_dump()
+    if values["is_primary"]:
+        current = db.scalars(
+            select(ProjectPartyRole).where(
+                ProjectPartyRole.project_id == project_id,
+                ProjectPartyRole.role_code == values["role_code"],
+                ProjectPartyRole.is_primary.is_(True),
+            )
+        ).all()
+        for role in current:
+            role.is_primary = False
+
+    role = ProjectPartyRole(
+        project_id=project_id,
+        project_party_id=party_id,
+        **values,
+    )
+    db.add(role)
+    _commit_or_conflict(db, "Role already exists or primary role conflicts.")
+    db.refresh(role)
+    return role
+
+
+def delete_project_party_role(
+    db: Session, project_id: UUID, party_id: UUID, role_id: UUID
+) -> None:
+    _ensure_project_editable(db, project_id)
+    get_project_party(db, project_id, party_id)
+    role = db.get(ProjectPartyRole, role_id)
+    if (
+        role is None
+        or role.project_id != project_id
+        or role.project_party_id != party_id
+    ):
+        raise ProjectPartyRoleNotFoundError
+    db.delete(role)
+    _commit_or_conflict(db, "Could not delete project party role.")
+
+
+# Contacts
+
+def list_project_contacts(
+    db: Session, project_id: UUID, party_id: UUID
+) -> list[ProjectContact]:
+    get_project_party(db, project_id, party_id)
+    return list(db.scalars(
+        select(ProjectContact)
+        .where(ProjectContact.project_party_id == party_id)
+        .order_by(ProjectContact.is_primary.desc(), ProjectContact.full_name)
+    ).all())
+
+
+def create_project_contact(
+    db: Session, project_id: UUID, party_id: UUID, data: ProjectContactCreate
+) -> ProjectContact:
+    _ensure_project_editable(db, project_id)
+    get_project_party(db, project_id, party_id)
+    values = data.model_dump()
+
+    if values["is_primary"]:
+        current = db.scalars(
+            select(ProjectContact).where(
+                ProjectContact.project_party_id == party_id,
+                ProjectContact.is_primary.is_(True),
+            )
+        ).all()
+        for contact in current:
+            contact.is_primary = False
+
+    contact = ProjectContact(project_party_id=party_id, **values)
+    db.add(contact)
+    _commit_or_conflict(db, "Primary contact conflict.")
+    db.refresh(contact)
+    return contact
+
+
+def update_project_contact(
+    db: Session, project_id: UUID, party_id: UUID,
+    contact_id: UUID, data: ProjectContactUpdate
+) -> ProjectContact:
+    _ensure_project_editable(db, project_id)
+    get_project_party(db, project_id, party_id)
+    contact = db.get(ProjectContact, contact_id)
+    if contact is None or contact.project_party_id != party_id:
+        raise ProjectContactNotFoundError
+
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("is_primary") is True:
+        current = db.scalars(
+            select(ProjectContact).where(
+                ProjectContact.project_party_id == party_id,
+                ProjectContact.is_primary.is_(True),
+                ProjectContact.id != contact_id,
+            )
+        ).all()
+        for item in current:
+            item.is_primary = False
+
+    for field, value in changes.items():
+        setattr(contact, field, value)
+
+    _commit_or_conflict(db, "Could not update contact.")
+    db.refresh(contact)
+    return contact
+
+
+def delete_project_contact(
+    db: Session, project_id: UUID, party_id: UUID, contact_id: UUID
+) -> None:
+    _ensure_project_editable(db, project_id)
+    get_project_party(db, project_id, party_id)
+    contact = db.get(ProjectContact, contact_id)
+    if contact is None or contact.project_party_id != party_id:
+        raise ProjectContactNotFoundError
+    db.delete(contact)
+    _commit_or_conflict(db, "Could not delete contact.")
+
+
+# External identifiers
+
+def list_project_identifiers(
+    db: Session, project_id: UUID
+) -> list[ProjectIdentifier]:
+    get_project(db, project_id)
+    return list(db.scalars(
+        select(ProjectIdentifier)
+        .where(ProjectIdentifier.project_id == project_id)
+        .order_by(ProjectIdentifier.identifier_type)
+    ).all())
+
+
+def create_project_identifier(
+    db: Session, project_id: UUID, data: ProjectIdentifierCreate
+) -> ProjectIdentifier:
+    _ensure_project_editable(db, project_id)
+    identifier = ProjectIdentifier(
+        project_id=project_id, **data.model_dump()
+    )
+    db.add(identifier)
+    _commit_or_conflict(db, "External identifier already exists.")
+    db.refresh(identifier)
+    return identifier
+
+
+def delete_project_identifier(
+    db: Session, project_id: UUID, identifier_id: UUID
+) -> None:
+    _ensure_project_editable(db, project_id)
+    identifier = db.get(ProjectIdentifier, identifier_id)
+    if identifier is None or identifier.project_id != project_id:
+        raise ProjectIdentifierNotFoundError
+    db.delete(identifier)
+    _commit_or_conflict(db, "Could not delete external identifier.")

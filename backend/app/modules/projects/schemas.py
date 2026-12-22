@@ -161,3 +161,192 @@ class ProjectRead(BaseModel):
     actual_end_date: date | None
     created_at: datetime
     updated_at: datetime
+
+# PDM02_EXTENSIONS
+# -------------------------
+# Project Party Schemas
+# -------------------------
+
+class ProjectPartyCreate(BaseModel):
+    party_type: str
+    name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("party_type")
+    @classmethod
+    def validate_party_type(cls, value: str) -> str:
+        value = value.strip().upper()
+        if value not in {"PERSON", "ORGANIZATION"}:
+            raise ValueError("party_type must be PERSON or ORGANIZATION.")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def normalize_party_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Party name cannot be empty.")
+        return value
+
+
+class ProjectPartyUpdate(BaseModel):
+    party_type: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @field_validator("party_type")
+    @classmethod
+    def validate_optional_party_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().upper()
+        if value not in {"PERSON", "ORGANIZATION"}:
+            raise ValueError("party_type must be PERSON or ORGANIZATION.")
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def normalize_optional_party_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Party name cannot be empty.")
+        return value
+
+
+class ProjectPartyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_id: UUID
+    party_type: str
+    name: str
+    created_at: datetime
+    updated_at: datetime
+
+
+# -------------------------
+# Project Party Role Schemas
+# -------------------------
+
+class ProjectPartyRoleCreate(BaseModel):
+    role_code: str = Field(min_length=1, max_length=50)
+    is_primary: bool = False
+
+    @field_validator("role_code")
+    @classmethod
+    def normalize_role_code(cls, value: str) -> str:
+        value = value.strip().upper()
+        if not value:
+            raise ValueError("role_code cannot be empty.")
+        return value
+
+
+class ProjectPartyRoleRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_id: UUID
+    project_party_id: UUID
+    role_code: str
+    is_primary: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+# -------------------------
+# Project Contact Schemas
+# -------------------------
+
+class ProjectContactCreate(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
+    job_title: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=30)
+    email: str | None = Field(default=None, max_length=254)
+    is_primary: bool = False
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_contact_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Contact name cannot be empty.")
+        return value
+
+    @field_validator("job_title", "phone", "email")
+    @classmethod
+    def normalize_contact_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
+class ProjectContactUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+    job_title: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=30)
+    email: str | None = Field(default=None, max_length=254)
+    is_primary: bool | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_optional_contact_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Contact name cannot be empty.")
+        return value
+
+    @field_validator("job_title", "phone", "email")
+    @classmethod
+    def normalize_optional_contact_fields(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
+class ProjectContactRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_party_id: UUID
+    full_name: str
+    job_title: str | None
+    phone: str | None
+    email: str | None
+    is_primary: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+# -------------------------
+# Project Identifier Schemas
+# -------------------------
+
+class ProjectIdentifierCreate(BaseModel):
+    identifier_type: str = Field(min_length=1, max_length=50)
+    identifier_value: str = Field(min_length=1, max_length=150)
+    issuing_authority: str | None = Field(default=None, max_length=150)
+
+    @field_validator("identifier_type", "identifier_value")
+    @classmethod
+    def normalize_identifier_required(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Identifier fields cannot be empty.")
+        return value
+
+    @field_validator("issuing_authority")
+    @classmethod
+    def normalize_authority(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip() or None
+
+
+class ProjectIdentifierRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_id: UUID
+    identifier_type: str
+    identifier_value: str
+    issuing_authority: str | None
+    created_at: datetime
+    updated_at: datetime
