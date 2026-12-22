@@ -1,4 +1,4 @@
-﻿from datetime import date
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -105,6 +105,11 @@ def update_project_type(
 ) -> ProjectType:
     project_type = get_project_type(db, project_type_id)
     changes = data.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise InvalidProjectDataError(
+            "At least one project type field must be provided."
+        )
 
     if "name" in changes and changes["name"] is None:
         raise InvalidProjectDataError("Project type name cannot be null.")
@@ -235,6 +240,11 @@ def update_project(
 
     changes: dict[str, Any] = data.model_dump(exclude_unset=True)
 
+    if not changes:
+        raise InvalidProjectDataError(
+            "At least one project field must be provided."
+        )
+
     if "name" in changes and changes["name"] is None:
         raise InvalidProjectDataError("Project name cannot be null.")
 
@@ -318,6 +328,9 @@ def _commit_or_conflict(db: Session, message: str = "Data conflict.") -> None:
     except IntegrityError as exc:
         db.rollback()
         raise ProjectDataConflictError(message) from exc
+    except Exception:
+        db.rollback()
+        raise
 
 
 # Parties
@@ -356,7 +369,15 @@ def update_project_party(
 ) -> ProjectParty:
     _ensure_project_editable(db, project_id)
     party = get_project_party(db, project_id, party_id)
-    for field, value in data.model_dump(exclude_unset=True).items():
+
+    changes = data.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise InvalidProjectDataError(
+            "At least one project party field must be provided."
+        )
+
+    for field, value in changes.items():
         if value is not None:
             setattr(party, field, value)
     _commit_or_conflict(db, "Could not update project party.")
@@ -473,6 +494,12 @@ def update_project_contact(
         raise ProjectContactNotFoundError
 
     changes = data.model_dump(exclude_unset=True)
+
+    if not changes:
+        raise InvalidProjectDataError(
+            "At least one project contact field must be provided."
+        )
+
     if changes.get("is_primary") is True:
         current = db.scalars(
             select(ProjectContact).where(

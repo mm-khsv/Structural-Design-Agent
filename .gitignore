@@ -24,3 +24,6 @@ frontend/src/assets/
 *.bak
 *.backup-*
 *.backup-status
+
+# Backend local backups
+backend/backups/

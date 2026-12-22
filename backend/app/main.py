@@ -1,9 +1,10 @@
-﻿from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
 from app.db.session import engine
+from app.modules.physical_structure.router import router as physical_structure_router
 from app.modules.projects.router import router as projects_router
 
 app = FastAPI(
@@ -14,6 +15,11 @@ app = FastAPI(
 
 app.include_router(
     projects_router,
+    prefix=settings.API_V1_PREFIX,
+)
+
+app.include_router(
+    physical_structure_router,
     prefix=settings.API_V1_PREFIX,
 )
 

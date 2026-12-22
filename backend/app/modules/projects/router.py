@@ -1,4 +1,4 @@
-﻿from uuid import UUID
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
@@ -222,6 +222,8 @@ def _raise_project_error(exc):
         code, message = 409, "Archived projects cannot be modified."
     elif isinstance(exc, service.ProjectDataConflictError):
         code, message = 409, str(exc)
+    elif isinstance(exc, service.InvalidProjectDataError):
+        code, message = 422, str(exc)
     else:
         raise exc
     raise HTTPException(status_code=code, detail=message) from exc
@@ -271,6 +273,7 @@ def update_project_party(
     except (
         service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
         service.ArchivedProjectError, service.ProjectDataConflictError,
+        service.InvalidProjectDataError,
     ) as exc:
         _raise_project_error(exc)
 
@@ -374,7 +377,7 @@ def update_project_contact(
     except (
         service.ProjectNotFoundError, service.ProjectPartyNotFoundError,
         service.ProjectContactNotFoundError, service.ArchivedProjectError,
-        service.ProjectDataConflictError,
+        service.ProjectDataConflictError, service.InvalidProjectDataError,
     ) as exc:
         _raise_project_error(exc)
 
